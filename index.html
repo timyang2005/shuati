@@ -611,7 +611,7 @@ function render(){
   if(v){
     var m=document.querySelector('meta[name="app-version"]');
     var ver=m?String(m.content):'';
-    v.textContent=(!ver||ver==='__BUILD__')?'开发版':ver;
+    v.textContent=(!ver||ver.indexOf('__')===0)?'开发版':ver;
   }
   $hdr.classList.toggle('scrolled', window.scrollY>4);
 }
