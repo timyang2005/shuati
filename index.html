@@ -826,10 +826,10 @@ function viewWrong(){
       '</div>'+
       '<div class="q-s">'+esc(q.s)+'</div>'+
       '<div class="q-a">'+
-        '<button type="button" data-act="redo" data-n="'+n+'">重做</button>'+
-        (r.m?'<button type="button" data-act="unmaster" data-n="'+n+'">取消已掌握</button>'
-            :'<button type="button" class="ok" data-act="master" data-n="'+n+'">标记已掌握</button>')+
-        '<button type="button" class="bad" data-act="remove" data-n="'+n+'">移除</button>'+
+        '<button type="button" data-act="redo" data-n="'+n+'" aria-label="重做第 '+n+' 题">重做</button>'+
+        (r.m?'<button type="button" data-act="unmaster" data-n="'+n+'" aria-label="取消已掌握第 '+n+' 题">取消已掌握</button>'
+            :'<button type="button" class="ok" data-act="master" data-n="'+n+'" aria-label="标记第 '+n+' 题为已掌握">标记已掌握</button>')+
+        '<button type="button" class="bad" data-act="remove" data-n="'+n+'" aria-label="移除第 '+n+' 题">移除</button>'+
       '</div>'+
     '</div>';
   }).join('');
@@ -843,7 +843,7 @@ function viewWrong(){
       '<button type="button" role="tab" data-act="filter" data-f="done" class="'+(wrongFilter==='done'?'on':'')+'">已掌握</button>'+
       '<button type="button" role="tab" data-act="filter" data-f="all" class="'+(wrongFilter==='all'?'on':'')+'">全部</button>'+
     '</div>'+
-    (todo.length?'<button class="btn primary" style="margin-top:12px" data-act="start-wrong">错题重练 · '+Math.min(S.settings.len,todo.length)+' 题</button>':'')+
+    (wrongFilter!=='done'&&todo.length?'<button class="btn primary" style="margin-top:12px" data-act="start-wrong">错题重练 · '+Math.min(S.settings.len,todo.length)+' 题</button>':'')+
     (wrongFilter==='todo'&&todo.length>S.settings.len?'<button class="btn quiet" data-act="start-wrong-all">练全部 '+todo.length+' 题</button>':'')+
   '</section>'+
   (items?'<div class="list">'+items+'</div>'
@@ -942,7 +942,11 @@ document.addEventListener('click',function(e){
   if(act==='confirm'){ submit(); return; }
   if(act==='next'){ nextQ(); return; }
   if(act==='end'){ finishRound(); return; }
-  if(act==='again'){ startRound(S.session?S.session.mode:'all'); return; }
+  if(act==='again'){
+    var m=S.session?S.session.mode:'all';
+    startRound(m==='single'?'all':m);
+    return;
+  }
   if(act==='filter'){ wrongFilter=el.getAttribute('data-f'); render(); return; }
   if(act==='redo'){ startSingle(n); return; }
   if(act==='master'){
