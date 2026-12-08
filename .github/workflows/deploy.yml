@@ -1,0 +1,45 @@
+name: 部署 PWA 到 GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 解包出五个文件
+        run: |
+          cat parts/p0.txt parts/p1.txt parts/p2.txt parts/p3.txt parts/p4.txt parts/p5.txt parts/p6.txt | base64 -d > bundle.tar.xz
+          tar xf bundle.tar.xz
+          rm -rf parts bundle.tar.xz
+          ls -l
+      - name: 提交五个文件到 main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "还原 PWA 五个文件" || true
+          git push || true
+      - name: 准备发布目录
+        run: |
+          mkdir -p _site
+          cp index.html manifest.webmanifest sw.js icon-512.png README.md _site/
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
