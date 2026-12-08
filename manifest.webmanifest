@@ -1,0 +1,27 @@
+{
+  "name": "概论题库刷题 · 613 题（错题本 + 加权重练）",
+  "short_name": "概论刷题",
+  "description": "概论期末练习题库离线刷题：613 道去重题，即选即判、错题本、按权重加练，进度与权重存在本机。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#2f6fed",
+  "background_color": "#f1f3f7",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
