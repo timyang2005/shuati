@@ -21,22 +21,20 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: 如有分片则先解包
+      - name: 注入版本号
         run: |
-          if [ -d parts ]; then
-            cat parts/p*.txt | base64 -d > bundle.tar.xz
-            tar xf bundle.tar.xz
-            rm -rf parts bundle.tar.xz
-          fi
-          ls -l
+          V="${GITHUB_SHA:0:7}"
+          sed -i "s/__BUILD__/$V/g" sw.js index.html
+          grep -n "VERSION =" sw.js
+          grep -n "app-version" index.html | head -1
 
-      - name: 准备发布目录
+      - name: 组装发布目录
         run: |
           mkdir -p _site
-          cp index.html manifest.webmanifest sw.js icon-512.png _site/
-          if [ -f README.md ]; then cp README.md _site/; fi
+          cp index.html bank.json sw.js manifest.webmanifest 404.html _site/
+          cp icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon-180.png _site/
           ls -l _site
 
       - name: 配置 Pages
