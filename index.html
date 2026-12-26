@@ -891,16 +891,17 @@ function viewQuiz(){
     if(q.e) exp='<div class="exp"><b>解析</b>'+esc(q.e)+'</div>';
   }
 
+  var prevBtn=s.idx>0?'<button class="end" type="button" data-act="prev">上一题</button>':'';
   var dock;
   if(judged){
-    dock='<button class="btn primary" data-act="next">'+(s.idx+1>=total?'查看小结':'下一题')+'</button>'+
+    dock=prevBtn+'<button class="btn primary" data-act="next">'+(s.idx+1>=total?'查看小结':'下一题')+'</button>'+
       '<button class="end" type="button" data-act="end">结束</button>';
   }else if(q.t==='multi'){
-    dock='<button class="btn primary" data-act="confirm"'+(picked.length?'':' disabled')+'>'+
+    dock=prevBtn+'<button class="btn primary" data-act="confirm"'+(picked.length?'':' disabled')+'>'+
       (picked.length?'确认答案 · 已选 '+picked.length+' 项':'选择后确认')+'</button>'+
       '<button class="end" type="button" data-act="end">结束</button>';
   }else{
-    dock='<div class="hint">点选项即判定 · 键 1–4</div>'+
+    dock=prevBtn+'<div class="hint">'+(s.idx>0?'点选项即判定':'点选项即判定 · 键 1–4')+'</div>'+
       '<button class="end" type="button" data-act="end">结束</button>';
   }
 
@@ -959,6 +960,10 @@ function nextQ(){
   var s=S.session; if(!s) return;
   if(s.idx+1>=s.queue.length){ finishRound(); return; }
   s.idx++; s.cur=null; save(); render(); window.scrollTo(0,0);
+}
+function prevQ(){
+  var s=S.session; if(!s||s.idx<=0) return;
+  s.idx--; s.cur=null; save(); render(); window.scrollTo(0,0);
 }
 function finishRound(){
   var s=S.session; if(!s){ go('home'); return; }
@@ -1130,6 +1135,7 @@ document.addEventListener('click',function(e){
   if(act==='pick'){ pickOption(Number(el.getAttribute('data-i'))); return; }
   if(act==='confirm'){ submit(); return; }
   if(act==='next'){ nextQ(); return; }
+  if(act==='prev'){ prevQ(); return; }
   if(act==='end'){ finishRound(); return; }
   if(act==='again'){
     var m=S.session?S.session.mode:'all';
@@ -1175,6 +1181,8 @@ document.addEventListener('keydown',function(e){
     if(idx<q.o.length){ e.preventDefault(); pickOption(idx); }
     return;
   }
+  if(e.key==='ArrowLeft'){ e.preventDefault(); prevQ(); return; }
+  if(e.key==='ArrowRight'){ if(s.results[s.idx]){ e.preventDefault(); nextQ(); } return; }
   if(e.key==='Enter'){
     e.preventDefault();
     if(s.results[s.idx]){ nextQ(); return; }
