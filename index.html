@@ -440,6 +440,9 @@ var wrongFilter = 'todo';
 var storageOk = true;
 var swReg = null;
 var swError = '';
+var APK_VER=(function(){ var m=/ShuatiApp\/([\d.]+)/.exec(navigator.userAgent||''); return m?m[1]:''; })();
+var UPDATE_API='https://api.github.com/repos/timyang2005/shuati/releases/latest';
+var RELEASE_PAGE='https://github.com/timyang2005/shuati/releases/latest';
 var toastTimer = null;
 
 var $view = document.getElementById('view');
@@ -664,7 +667,7 @@ function render(){
   if(v){
     var m=document.querySelector('meta[name="app-version"]');
     var ver=m?String(m.content):'';
-    v.textContent=(!ver||ver.indexOf('__')===0)?'开发版':ver;
+    v.textContent=(!ver||ver.indexOf('__')===0)?(APK_VER?('v'+APK_VER):'开发版'):ver;
   }
   $hdr.classList.toggle('scrolled', window.scrollY>4);
 }
@@ -977,9 +980,11 @@ function viewSettings(){
   '<section class="card">'+
     '<div class="set-h">关于</div>'+
     '<div class="set-row"><div class="s-t"><b>题库</b><span>'+BANK.length+' 题 · 单选 '+countType('single')+' / 多选 '+countType('multi')+' / 判断 '+countType('judge')+'</span></div></div>'+
-    '<div class="set-row"><div class="s-t"><b>离线使用</b><span>'+(('serviceWorker' in navigator)
-      ?(swError?('离线缓存注册失败：'+esc(swError)):(swReg?'离线缓存已就绪，断网也能刷':'离线缓存准备中，首次打开后稍等片刻'))
-      :'当前浏览器不支持离线缓存，仅可在线使用')+'</span></div></div>'+
+    '<div class="set-row"><div class="s-t"><b>离线使用</b><span>'+(APK_VER
+      ?'内置离线题库已就绪，断网也能刷'
+      :(('serviceWorker' in navigator)
+        ?(swError?('离线缓存注册失败：'+esc(swError)):(swReg?'离线缓存已就绪，断网也能刷':'离线缓存准备中，首次打开后稍等片刻'))
+        :'当前浏览器不支持离线缓存，仅可在线使用'))+'</span></div></div>'+
     '<div class="set-row"><div class="s-t"><b>版本</b><span id="ver">—</span></div><button class="muted" data-act="check-update">检查更新</button></div>'+
   '</section>'+
   '<p class="foot">数据只存在这台设备的浏览器里，不上传任何服务器。</p>';
@@ -1100,7 +1105,44 @@ document.getElementById('import-file').addEventListener('change',function(e){
 });
 
 /* ================= Service Worker ================= */
+function cmpVer(a,b){
+  var x=String(a||'').replace(/^v/,'').split('.'), y=String(b||'').replace(/^v/,'').split('.');
+  for(var i=0;i<Math.max(x.length,y.length);i++){
+    var xi=parseInt(x[i]||'0',10)||0, yi=parseInt(y[i]||'0',10)||0;
+    if(xi!==yi) return xi>yi?1:-1;
+  }
+  return 0;
+}
+function openExternal(url){
+  try{ location.href=url; }catch(e){ window.open(url,'_blank'); }
+}
+function apkCheckUpdate(manual){
+  if(manual) toast('正在检查更新…');
+  var ctrl=(typeof AbortController==='function')?new AbortController():null;
+  var timer=ctrl?setTimeout(function(){ ctrl.abort(); },8000):null;
+  fetch(UPDATE_API,{headers:{'Accept':'application/vnd.github+json'},cache:'no-store',signal:ctrl?ctrl.signal:undefined}).then(function(res){
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    return res.json();
+  }).then(function(rel){
+    if(timer) clearTimeout(timer);
+    var tag=String((rel&&(rel.tag_name||rel.name))||'').replace(/^v/,'');
+    if(!tag) throw new Error('无效的版本信息');
+    if(cmpVer(tag,APK_VER)>0){
+      var url=(rel.assets&&rel.assets[0]&&rel.assets[0].browser_download_url)||rel.html_url||RELEASE_PAGE;
+      toast('发现新版本 v'+tag,'去下载',function(){ openExternal(url); });
+    }else if(manual){
+      toast('已是最新版本 · v'+APK_VER);
+    }
+  }).catch(function(err){
+    if(timer) clearTimeout(timer);
+    if(manual){
+      var msg=(err&&err.name==='AbortError')?'网络超时':((err&&err.message)||'网络异常');
+      toast('检查更新失败：'+msg,'打开发布页',function(){ openExternal(RELEASE_PAGE); });
+    }
+  });
+}
 function checkUpdate(){
+  if(APK_VER){ apkCheckUpdate(true); return; }
   if(!('serviceWorker' in navigator)){ toast('当前浏览器不支持离线缓存'); return; }
   toast('正在检查更新…');
   var regP=swReg?Promise.resolve(swReg):navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(r){ swReg=r; swError=''; return r; });
@@ -1128,6 +1170,7 @@ function applyUpdate(){
   location.reload();
 }
 function registerSW(){
+  if(APK_VER) return;
   if(!('serviceWorker' in navigator)) return;
   var handleReg=function(reg){
     if(!reg||swReg===reg) return;
@@ -1183,6 +1226,7 @@ function boot(){
     else if(goParam==='start'){ render(); if(!S.session) startRound('all'); }
     else { render(); }
     registerSW();
+    if(APK_VER) apkCheckUpdate(false);
     window.addEventListener('beforeunload',save);
     document.addEventListener('visibilitychange',function(){ if(document.hidden) save(); });
     window.addEventListener('pagehide',save);
