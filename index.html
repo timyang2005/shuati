@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
 <meta name="app-version" content="__BUILD__">
-<meta name="description" content="概论期末练习题库：718 题离线刷题，即选即判、错题本、按权重加练，进度存在本机。">
+<meta name="description" content="概论期末练习题库：718 题离线刷题，即选即判、可打乱选项、错题本、按权重加练，进度存在本机。">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="./apple-touch-icon-180.png">
@@ -355,6 +355,17 @@
   .set-row .s-t b{display:block;font-size:14.5px;font-weight:500}
   .set-row .s-t span{display:block;font-size:12px;color:var(--ink-3);margin-top:1px}
   .set-row .s-a{flex:none}
+  .switch{
+    position:relative;flex:none;width:46px;height:28px;border-radius:999px;
+    background:var(--line);transition:background .18s;
+  }
+  .switch i{
+    position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);
+    transition:transform .18s;
+  }
+  .switch.on{background:var(--brand-solid)}
+  .switch.on i{transform:translateX(18px)}
 
   /* ---------- 浮层 ---------- */
   .toast{
@@ -446,10 +457,46 @@ function weightOf(S,n){
   var w=(r&&typeof r.w==='number'&&isFinite(r.w))?r.w:1;
   return w>1?w:1;
 }
-function judgeAnswer(q,picked){
-  var want=q.a.split('').sort().join('');
+function validOrder(o,len){
+  if(!Array.isArray(o)||o.length!==len) return false;
+  var seen={};
+  for(var i=0;i<o.length;i++){
+    var v=o[i];
+    if(typeof v!=='number'||v%1!==0||v<0||v>=len||seen[v]) return false;
+    seen[v]=true;
+  }
+  return true;
+}
+function identityOrder(len){
+  var a=[]; for(var i=0;i<len;i++) a.push(i); return a;
+}
+function shuffleOrder(len){
+  var a=identityOrder(len);
+  for(var i=len-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; }
+  if(len>1&&a.every(function(v,k){ return v===k; })){ a.push(a.shift()); }
+  return a;
+}
+function makeOrders(queue){
+  return queue.map(function(n){
+    var q=byNum.get(n);
+    if(!S.settings.shuffle||q.t==='judge'||q.o.length<2) return null;
+    return shuffleOrder(q.o.length);
+  });
+}
+function displayOrder(s,idx){
+  var q=byNum.get(s.queue[idx]);
+  var ord=s&&s.orders?s.orders[idx]:null;
+  return validOrder(ord,q.o.length)?ord:identityOrder(q.o.length);
+}
+function remapLetters(letters,ord){
+  return letters.map(function(l){ var di=ord.indexOf(LETTERS.indexOf(l)); return di>=0?LETTERS[di]:l; });
+}
+function judgeAnswer(q,picked,ord){
+  var wantLetters=q.a.split('');
+  if(ord) wantLetters=remapLetters(wantLetters,ord);
+  var want=wantLetters.slice().sort().join('');
   var got=Array.from(new Set(picked||[])).sort().join('');
-  return {ok:got.length>0&&got===want, want:q.a.split(''), got:Array.from(new Set(picked||[]))};
+  return {ok:got.length>0&&got===want, want:wantLetters, got:Array.from(new Set(picked||[]))};
 }
 function applyAnswer(S,n,ok){
   var r=rec(S,n);
@@ -509,11 +556,12 @@ function clampNum(v,lo,hi,def){
   return Math.min(hi,Math.max(lo,v));
 }
 function normalizeState(raw){
-  var st={v:1,q:{},settings:{len:20,theme:'auto'},session:null,log:{rounds:0,answered:0,correct:0}};
+  var st={v:1,q:{},settings:{len:20,theme:'auto',shuffle:true},session:null,log:{rounds:0,answered:0,correct:0}};
   if(!raw||typeof raw!=='object') return st;
   if(raw.settings){
     if(LENS.indexOf(Number(raw.settings.len))>=0) st.settings.len=Number(raw.settings.len);
     if(['auto','light','dark'].indexOf(raw.settings.theme)>=0) st.settings.theme=raw.settings.theme;
+    if(typeof raw.settings.shuffle==='boolean') st.settings.shuffle=raw.settings.shuffle;
   }
   if(raw.log){
     st.log.rounds=clampNum(raw.log.rounds,0,1e9,0);
@@ -535,7 +583,11 @@ function normalizeState(raw){
       var idx=clampNum(s.idx,0,q.length-1,0);
       var rs=Array.isArray(s.results)?s.results.slice(0,q.length):[];
       while(rs.length<q.length) rs.push(null);
-      st.session={mode:(s.mode==='wrong'||s.mode==='single')?s.mode:'all',queue:q,idx:idx,
+      var ords=(Array.isArray(s.orders)&&s.orders.length===q.length)?s.orders.map(function(o,qi){
+        var qq=byNum.get(q[qi]);
+        return (qq&&qq.t!=='judge'&&validOrder(o,qq.o.length))?o.slice():null;
+      }):q.map(function(){ return null; });
+      st.session={mode:(s.mode==='wrong'||s.mode==='single')?s.mode:'all',queue:q,idx:idx,orders:ords,
         results:rs.map(function(r){ return (r&&Array.isArray(r.picked)&&typeof r.ok==='boolean')?{picked:r.picked,ok:r.ok}:null; }),
         cur:(s.cur&&Array.isArray(s.cur.picked)&&s.cur.idx===idx)?{idx:idx,picked:s.cur.picked}:null,
         newWrong:clampNum(s.newWrong,0,1e9,0),exited:clampNum(s.exited,0,1e9,0),startedAt:clampNum(s.startedAt,0,1e15,Date.now())};
@@ -669,6 +721,7 @@ function viewHome(){
       '<summary>怎么抽题、怎么算权重</summary>'+
       '<dl>'+
         '<dt>判题</dt><dd>单选、判断点选项立即判定；多选先选、再确认，全部选对才算对。</dd>'+
+        '<dt>选项</dt><dd>设置里可开关「打乱选择题选项」：每轮随机重排单选、多选的 ABCD 顺序，答案字母同步换算，避免靠位置记答案。</dd>'+
         '<dt>权重</dt><dd>每题初始 ×1。答错翻倍（最高 ×8）并进错题本；答对减半，连续答对 3 次回到 ×1，退出加权池。</dd>'+
         '<dt>抽题</dt><dd>按权重加权随机，权重越高越容易被抽到，同一轮内不重复。</dd>'+
         '<dt>记录</dt><dd>全部存在本机浏览器，刷新不丢；可在设置里导出备份。</dd>'+
@@ -685,12 +738,12 @@ function startRound(mode,forceLen){
   if(!pool.length){ toast('错题本是空的，先刷几轮吧'); return; }
   var k=Math.min(forceLen||S.settings.len,pool.length);
   var queue=sample(S,pool,k);
-  S.session={mode:mode,queue:queue,idx:0,results:new Array(k).fill(null),cur:null,
+  S.session={mode:mode,queue:queue,idx:0,orders:makeOrders(queue),results:new Array(k).fill(null),cur:null,
     newWrong:0,exited:0,startedAt:Date.now()};
   save(); go('quiz');
 }
 function startSingle(n){
-  S.session={mode:'single',queue:[n],idx:0,results:[null],cur:null,newWrong:0,exited:0,startedAt:Date.now()};
+  S.session={mode:'single',queue:[n],idx:0,orders:makeOrders([n]),results:[null],cur:null,newWrong:0,exited:0,startedAt:Date.now()};
   save(); go('quiz');
 }
 function viewQuiz(){
@@ -701,8 +754,10 @@ function viewQuiz(){
   var total=s.queue.length;
   var picked=res?res.picked:((s.cur&&s.cur.idx===s.idx)?s.cur.picked:[]);
   var judged=!!res;
-  var want=(q.a||'').split('');
-  var opts=q.o.map(function(text,i){
+  var ord=displayOrder(s,s.idx);
+  var shuffled=ord.some(function(v,i2){ return v!==i2; });
+  var want=remapLetters((q.a||'').split(''),ord);
+  var opts=ord.map(function(oi,i){
     var letter=LETTERS[i];
     var cls='opt';
     if(judged){
@@ -714,18 +769,19 @@ function viewQuiz(){
     }
     return '<button type="button" class="'+cls+'" data-act="pick" data-i="'+i+'"'+
       (judged?' disabled':'')+' aria-pressed="'+(picked.indexOf(letter)>=0)+'">'+
-      '<span class="k">'+LETTERS[i]+'</span><span class="t">'+esc(text)+'</span></button>';
+      '<span class="k">'+letter+'</span><span class="t">'+esc(q.o[oi])+'</span></button>';
   }).join('');
 
   var r=S.q[n], w=weightOf(S,n);
   var chips='<span class="chip type">'+typeLabel(q.t)+'题</span><span class="chip">第 '+n+' 题</span>'+
+    (shuffled?'<span class="chip">乱序</span>':'')+
     (w>1?'<span class="chip w">权重 ×'+fmtW(w)+'</span>':'')+
     (r&&r.m?'<span class="chip mastered">已掌握</span>':'')+
     (r&&r.wrong&&r.streak>1&&!r.m?'<span class="chip">连对 '+r.streak+'/3</span>':'');
 
   var fb='',exp='';
   if(judged){
-    var ansText=want.map(function(l){ return q.t==='judge'?q.o[LETTERS.indexOf(l)]:l; }).join('、');
+    var ansText=want.slice().sort().map(function(l){ return q.t==='judge'?q.o[LETTERS.indexOf(l)]:l; }).join('、');
     var mine=picked.slice().sort().map(function(l){ return q.t==='judge'?q.o[LETTERS.indexOf(l)]:l; }).join('、');
     fb='<div class="fb '+(res.ok?'ok':'bad')+'" role="status" aria-live="polite">'+
       '<div class="fb-t">'+(res.ok?'回答正确':'回答错误')+'</div>'+
@@ -788,7 +844,7 @@ function submit(){
   var n=s.queue[s.idx], q=byNum.get(n);
   var picked=(s.cur&&s.cur.idx===s.idx)?s.cur.picked:[];
   if(!picked.length){ toast('先选一个选项'); return; }
-  var v=judgeAnswer(q,picked);
+  var v=judgeAnswer(q,picked,displayOrder(s,s.idx));
   s.results[s.idx]={picked:picked.slice(),ok:v.ok};
   var r=applyAnswer(S,n,v.ok);
   if(r.firstWrong) s.newWrong++;
@@ -890,10 +946,19 @@ function viewSummary(){
 /* ---------- 设置 ---------- */
 function viewSettings(){
   var t=S.settings.theme||'auto';
+  var sh=!!S.settings.shuffle;
   var themeBtn=function(v,label){
     return '<button type="button" data-act="theme" data-t="'+v+'" class="'+(t===v?'on':'')+'">'+label+'</button>';
   };
   return ''+
+  '<section class="card">'+
+    '<div class="set-h">答题</div>'+
+    '<div class="set-row">'+
+      '<div class="s-t"><b>打乱选择题选项</b><span>每轮开始时随机重排单选题、多选题的 ABCD 顺序，判断题不变</span></div>'+
+      '<button type="button" role="switch" aria-checked="'+sh+'" aria-label="打乱选择题选项" class="switch'+(sh?' on':'')+'" data-act="shuffle"><i></i></button>'+
+    '</div>'+
+    '<p class="tiny" style="margin-top:10px">开启后，每道选择题的选项顺序在每轮开始时就随机确定并保存，答题中不会变动；判定、解析里的答案字母会同步换算成打乱后的顺序。</p>'+
+  '</section>'+
   '<section class="card">'+
     '<div class="set-h">外观</div>'+
     '<div class="seg">'+themeBtn('auto','跟随系统')+themeBtn('light','浅色')+themeBtn('dark','深色')+'</div>'+
@@ -927,6 +992,7 @@ document.addEventListener('click',function(e){
   if(act==='wrongbook'){ wrongFilter='todo'; go('wrong'); return; }
   if(act==='len'){ S.settings.len=Number(el.getAttribute('data-len')); save(); render(); return; }
   if(act==='theme'){ S.settings.theme=el.getAttribute('data-t'); save(); applyTheme(); render(); return; }
+  if(act==='shuffle'){ S.settings.shuffle=!S.settings.shuffle; save(); render(); return; }
   if(act==='start-all'){ startRound('all'); return; }
   if(act==='start-wrong'){ startRound('wrong'); return; }
   if(act==='start-wrong-all'){ startRound('wrong',1e4); return; }
@@ -961,7 +1027,7 @@ document.addEventListener('click',function(e){
   if(act==='check-update'){ checkUpdate(); return; }
   if(act==='reset'){
     if(window.confirm('清空全部刷题记录？错题本、权重和本轮进度都会重置，此操作不可撤销。')){
-      S={v:1,q:{},settings:{len:S.settings.len,theme:S.settings.theme},session:null,log:{rounds:0,answered:0,correct:0}};
+      S={v:1,q:{},settings:{len:S.settings.len,theme:S.settings.theme,shuffle:S.settings.shuffle},session:null,log:{rounds:0,answered:0,correct:0}};
       save(); go('home'); toast('记录已清空');
     }
     return;
