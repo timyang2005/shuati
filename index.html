@@ -430,6 +430,7 @@
 var KEY = 'gailun.quiz.v1';
 var LENS = [10,20,30,50];
 var TYPES = [['mix','混合'],['single','单选'],['multi','多选'],['judge','判断']];
+var FONT_SIZES = [[0.9,'小'],[1,'标准'],[1.12,'大'],[1.28,'特大']];
 var MAXW = 8;
 var LETTERS = 'ABCD';
 
@@ -621,7 +622,7 @@ function clampNum(v,lo,hi,def){
   return Math.min(hi,Math.max(lo,v));
 }
 function normalizeState(raw){
-  var st={v:1,q:{},settings:{len:20,theme:'auto',shuffle:true,type:'mix',wrongType:'mix'},session:null,log:{rounds:0,answered:0,correct:0}};
+  var st={v:1,q:{},settings:{len:20,theme:'auto',shuffle:true,type:'mix',wrongType:'mix',fontSize:1},session:null,log:{rounds:0,answered:0,correct:0}};
   if(!raw||typeof raw!=='object') return st;
   if(raw.settings){
     if(LENS.indexOf(Number(raw.settings.len))>=0) st.settings.len=Number(raw.settings.len);
@@ -629,6 +630,7 @@ function normalizeState(raw){
     if(typeof raw.settings.shuffle==='boolean') st.settings.shuffle=raw.settings.shuffle;
     if(TYPES.some(function(t){ return t[0]===raw.settings.type; })) st.settings.type=raw.settings.type;
     if(TYPES.some(function(t){ return t[0]===raw.settings.wrongType; })) st.settings.wrongType=raw.settings.wrongType;
+    if(FONT_SIZES.some(function(f){ return f[0]===Number(raw.settings.fontSize); })) st.settings.fontSize=Number(raw.settings.fontSize);
   }
   if(raw.log){
     st.log.rounds=clampNum(raw.log.rounds,0,1e9,0);
@@ -705,6 +707,11 @@ function applyTheme(){
   var t=S&&S.settings?S.settings.theme:'auto';
   if(t==='light'||t==='dark') document.documentElement.setAttribute('data-theme',t);
   else document.documentElement.removeAttribute('data-theme');
+}
+function applyFontScale(){
+  var f=Number(S&&S.settings?S.settings.fontSize:1)||1;
+  if(f===1) document.documentElement.style.removeProperty('zoom');
+  else document.documentElement.style.zoom=String(f);
 }
 
 /* ================= 渲染 ================= */
@@ -1037,6 +1044,10 @@ function viewSettings(){
   var themeBtn=function(v,label){
     return '<button type="button" data-act="theme" data-t="'+v+'" class="'+(t===v?'on':'')+'">'+label+'</button>';
   };
+  var fs=Number(S.settings.fontSize)||1;
+  var fontBtns=FONT_SIZES.map(function(f){
+    return '<button type="button" role="radio" aria-checked="'+(f[0]===fs)+'" data-act="font" data-fs="'+f[0]+'" class="'+(f[0]===fs?'on':'')+'">'+f[1]+'</button>';
+  }).join('');
   return ''+
   '<section class="card">'+
     '<div class="set-h">答题</div>'+
@@ -1050,6 +1061,8 @@ function viewSettings(){
     '<div class="set-h">外观</div>'+
     '<div class="seg">'+themeBtn('auto','跟随系统')+themeBtn('light','浅色')+themeBtn('dark','深色')+'</div>'+
     '<p class="tiny" style="margin-top:10px">深色模式默认跟随手机系统，也可以在这里固定。</p>'+
+    '<p class="tiny" style="margin:14px 0 6px">字体大小</p>'+
+    '<div class="seg" role="radiogroup" aria-label="字体大小">'+fontBtns+'</div>'+
   '</section>'+
   '<section class="card">'+
     '<div class="set-h">数据</div>'+
@@ -1089,6 +1102,7 @@ document.addEventListener('click',function(e){
   if(act==='type'){ S.settings.type=el.getAttribute('data-type'); save(); render(); return; }
   if(act==='wtype'){ S.settings.wrongType=el.getAttribute('data-type'); save(); render(); return; }
   if(act==='theme'){ S.settings.theme=el.getAttribute('data-t'); save(); applyTheme(); render(); return; }
+  if(act==='font'){ S.settings.fontSize=Number(el.getAttribute('data-fs'))||1; save(); applyFontScale(); render(); return; }
   if(act==='shuffle'){ S.settings.shuffle=!S.settings.shuffle; save(); render(); return; }
   if(act==='start-all'){ startRound('all'); return; }
   if(act==='open-wrong'){ wrongFilter='todo'; go('wrong'); return; }
@@ -1125,7 +1139,7 @@ document.addEventListener('click',function(e){
   if(act==='check-update'){ checkUpdate(); return; }
   if(act==='reset'){
     if(window.confirm('清空全部刷题记录？错题本、权重和本轮进度都会重置，此操作不可撤销。')){
-      S={v:1,q:{},settings:{len:S.settings.len,theme:S.settings.theme,shuffle:S.settings.shuffle,type:S.settings.type,wrongType:S.settings.wrongType},session:null,log:{rounds:0,answered:0,correct:0}};
+      S={v:1,q:{},settings:{len:S.settings.len,theme:S.settings.theme,shuffle:S.settings.shuffle,type:S.settings.type,wrongType:S.settings.wrongType,fontSize:S.settings.fontSize},session:null,log:{rounds:0,answered:0,correct:0}};
       save(); go('home'); toast('记录已清空');
     }
     return;
@@ -1187,7 +1201,7 @@ document.getElementById('import-file').addEventListener('change',function(e){
     var next=normalizeState(raw);
     var cnt=Object.keys(next.q).length;
     if(!window.confirm('导入后会用备份覆盖当前记录（'+cnt+' 道题的错题与权重），确定吗？')) return;
-    S=next; save(); applyTheme(); go('home');
+    S=next; save(); applyTheme(); applyFontScale(); go('home');
     toast('已导入 '+cnt+' 道题的记录');
   };
   reader.readAsText(f);
@@ -1310,6 +1324,7 @@ function boot(){
     byNum=new Map(BANK.map(function(q){ return [q.n,q]; }));
     S=loadState();
     applyTheme();
+    applyFontScale();
     var qs=new URLSearchParams(location.search);
     var goParam=qs.get('go');
     if(goParam==='wrong'){ view='wrong'; render(); }
