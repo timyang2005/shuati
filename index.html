@@ -600,6 +600,14 @@ function wrongNums(S,mastered){
     return mastered? !!r.m : !r.m;
   }).map(function(q){ return q.n; });
 }
+function filterType(nums,tm){
+  if(!tm||tm==='mix') return nums;
+  return nums.filter(function(n){ var q=byNum.get(n); return q&&q.t===tm; });
+}
+function typeName(tm){
+  for(var i=0;i<TYPES.length;i++) if(TYPES[i][0]===tm) return TYPES[i][1];
+  return '混合';
+}
 function accuracyOf(results){
   var done=results.filter(Boolean);
   var ok=done.filter(function(r){ return r.ok; }).length;
@@ -613,13 +621,14 @@ function clampNum(v,lo,hi,def){
   return Math.min(hi,Math.max(lo,v));
 }
 function normalizeState(raw){
-  var st={v:1,q:{},settings:{len:20,theme:'auto',shuffle:true,type:'mix'},session:null,log:{rounds:0,answered:0,correct:0}};
+  var st={v:1,q:{},settings:{len:20,theme:'auto',shuffle:true,type:'mix',wrongType:'mix'},session:null,log:{rounds:0,answered:0,correct:0}};
   if(!raw||typeof raw!=='object') return st;
   if(raw.settings){
     if(LENS.indexOf(Number(raw.settings.len))>=0) st.settings.len=Number(raw.settings.len);
     if(['auto','light','dark'].indexOf(raw.settings.theme)>=0) st.settings.theme=raw.settings.theme;
     if(typeof raw.settings.shuffle==='boolean') st.settings.shuffle=raw.settings.shuffle;
     if(TYPES.some(function(t){ return t[0]===raw.settings.type; })) st.settings.type=raw.settings.type;
+    if(TYPES.some(function(t){ return t[0]===raw.settings.wrongType; })) st.settings.wrongType=raw.settings.wrongType;
   }
   if(raw.log){
     st.log.rounds=clampNum(raw.log.rounds,0,1e9,0);
@@ -734,6 +743,8 @@ function go(v){
 /* ---------- 首页 ---------- */
 function viewHome(){
   var wrong=wrongNums(S,false).length, pool=poolCount(S);
+  var wtm=S.settings.wrongType||'mix';
+  var wrongTyped=filterType(wrongNums(S,false),wtm);
   var freshCount=BANK.filter(function(q){ return isFresh(S,q.n); }).length;
   var rate=pct(S.log.correct,S.log.answered);
   var len=S.settings.len;
@@ -768,8 +779,8 @@ function viewHome(){
     '<div class="seg" role="radiogroup" aria-label="每轮题数">'+lens+'</div>'+
     '<div class="seg" role="radiogroup" aria-label="题型">'+types+'</div>'+
     '<button class="btn primary" data-act="start-all">开始练习</button>'+
-    (wrong
-      ?'<button class="btn ghost" data-act="start-wrong">错题重练 · '+wrong+' 题未掌握</button>'
+    (wrongTyped.length
+      ?'<button class="btn ghost" data-act="start-wrong">错题重练 · '+wrongTyped.length+' 题未掌握'+(wtm==='mix'?'':' · '+typeName(wtm))+'</button>'
       :'<p class="hero-note">答错的题会自动进错题本，练熟了自动退出。</p>')+
   '</section>'+
 
@@ -800,8 +811,8 @@ function viewHome(){
 function startRound(mode,forceLen){
   var pool;
   if(mode==='wrong'){
-    pool=wrongNums(S,false);
-    if(!pool.length){ toast('错题本是空的，先刷几轮吧'); return; }
+    pool=filterType(wrongNums(S,false),S.settings.wrongType||'mix');
+    if(!pool.length){ toast('该题型下没有未掌握的错题'); return; }
   }else{
     var tm=S.settings.type||'mix';
     pool=BANK.filter(function(q){ return tm==='mix'||q.t===tm; }).map(function(q){ return q.n; });
@@ -940,8 +951,12 @@ function finishRound(){
 
 /* ---------- 错题本 ---------- */
 function viewWrong(){
-  var todo=wrongNums(S,false), done=wrongNums(S,true);
+  var wtm=S.settings.wrongType||'mix';
+  var todo=filterType(wrongNums(S,false),wtm), done=filterType(wrongNums(S,true),wtm);
   var list=wrongFilter==='todo'?todo:(wrongFilter==='done'?done:todo.concat(done));
+  var wtypes=TYPES.map(function(t){
+    return '<button type="button" role="radio" aria-checked="'+(t[0]===wtm)+'" data-act="wtype" data-type="'+t[0]+'" class="'+(t[0]===wtm?'on':'')+'">'+t[1]+'</button>';
+  }).join('');
   var items=list.map(function(n){
     var q=byNum.get(n), r=S.q[n]||{}, w=weightOf(S,n);
     return '<div class="qitem">'+
@@ -970,12 +985,13 @@ function viewWrong(){
       '<button type="button" role="tab" data-act="filter" data-f="done" class="'+(wrongFilter==='done'?'on':'')+'">已掌握</button>'+
       '<button type="button" role="tab" data-act="filter" data-f="all" class="'+(wrongFilter==='all'?'on':'')+'">全部</button>'+
     '</div>'+
+    '<div class="seg mini" style="margin-top:8px" role="radiogroup" aria-label="错题重练题型">'+wtypes+'</div>'+
     (wrongFilter!=='done'&&todo.length?'<button class="btn primary" style="margin-top:12px" data-act="start-wrong">错题重练 · '+Math.min(S.settings.len,todo.length)+' 题</button>':'')+
     (wrongFilter==='todo'&&todo.length>S.settings.len?'<button class="btn quiet" data-act="start-wrong-all">练全部 '+todo.length+' 题</button>':'')+
   '</section>'+
   (items?'<div class="list">'+items+'</div>'
     :'<div class="empty"><span class="em-i">○</span>'+
-      (wrongFilter==='done'?'还没有已掌握的题。连对 3 次或手动标记后会出现在这里。':'还没有错题。去刷一轮，答错的会自动进来。')+'</div>');
+      (wrongFilter==='done'?'该题型下还没有已掌握的题。连对 3 次或手动标记后会出现在这里。':(wtm==='mix'?'还没有错题。去刷一轮，答错的会自动进来。':'该题型下还没有错题。'))+'</div>');
 }
 
 /* ---------- 小结 ---------- */
@@ -1071,6 +1087,7 @@ document.addEventListener('click',function(e){
   if(act==='wrongbook'){ wrongFilter='todo'; go('wrong'); return; }
   if(act==='len'){ S.settings.len=Number(el.getAttribute('data-len')); save(); render(); return; }
   if(act==='type'){ S.settings.type=el.getAttribute('data-type'); save(); render(); return; }
+  if(act==='wtype'){ S.settings.wrongType=el.getAttribute('data-type'); save(); render(); return; }
   if(act==='theme'){ S.settings.theme=el.getAttribute('data-t'); save(); applyTheme(); render(); return; }
   if(act==='shuffle'){ S.settings.shuffle=!S.settings.shuffle; save(); render(); return; }
   if(act==='start-all'){ startRound('all'); return; }
@@ -1107,7 +1124,7 @@ document.addEventListener('click',function(e){
   if(act==='check-update'){ checkUpdate(); return; }
   if(act==='reset'){
     if(window.confirm('清空全部刷题记录？错题本、权重和本轮进度都会重置，此操作不可撤销。')){
-      S={v:1,q:{},settings:{len:S.settings.len,theme:S.settings.theme,shuffle:S.settings.shuffle,type:S.settings.type},session:null,log:{rounds:0,answered:0,correct:0}};
+      S={v:1,q:{},settings:{len:S.settings.len,theme:S.settings.theme,shuffle:S.settings.shuffle,type:S.settings.type,wrongType:S.settings.wrongType},session:null,log:{rounds:0,answered:0,correct:0}};
       save(); go('home'); toast('记录已清空');
     }
     return;
