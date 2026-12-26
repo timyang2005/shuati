@@ -488,7 +488,15 @@ function makeOrders(queue){
   return queue.map(function(n){
     var q=byNum.get(n);
     if(!S.settings.shuffle||q.t==='judge'||q.o.length<2) return null;
-    return shuffleOrder(q.o.length);
+    var ord=shuffleOrder(q.o.length);
+    var r=rec(S,n);
+    if(Array.isArray(r.ord)&&r.ord.length===q.o.length){
+      var last=r.ord.join(',');
+      for(var t=0;t<8&&ord.join(',')===last;t++) ord=shuffleOrder(q.o.length);
+      if(ord.join(',')===last){ ord=ord.slice(); ord.push(ord.shift()); }
+    }
+    r.ord=ord.slice();
+    return ord;
   });
 }
 function displayOrder(s,idx){
@@ -641,8 +649,11 @@ function normalizeState(raw){
     Object.keys(raw.q).forEach(function(k){
       var n=Number(k), r=raw.q[k];
       if(!byNum.has(n)||!r||typeof r!=='object') return;
-      st.q[n]={w:clampNum(r.w,1,MAXW,1),wrong:!!r.wrong,m:!!r.m,
+      var recObj={w:clampNum(r.w,1,MAXW,1),wrong:!!r.wrong,m:!!r.m,
         streak:clampNum(r.streak,0,999,0),seen:clampNum(r.seen,0,1e9,0),right:clampNum(r.right,0,1e9,0)};
+      var bq=byNum.get(n);
+      if(Array.isArray(r.ord)&&bq&&validOrder(r.ord,bq.o.length)) recObj.ord=r.ord.slice();
+      st.q[n]=recObj;
     });
   }
   var s=raw.session;
