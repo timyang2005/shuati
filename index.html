@@ -576,8 +576,8 @@ function drawWeight(S,n){
   if(r.wrong&&!r.m&&w>1) return Math.max(4,w*4); /* 8~32，高于新题的 1 */
   if(r.wrong&&r.m) return 0.2;
   var right=Math.max(1,r.right||0);
-  var base=r.wrong?0.3:0.4;
-  return Math.max(0.03,base/Math.pow(2.2,right-1));
+  if(!r.wrong) return Math.max(0.02,0.1/Math.pow(2,right-1)); /* 一次答对的题：新题权重的 0.1 倍 */
+  return Math.max(0.03,0.3/Math.pow(2.2,right-1));
 }
 /* 兼容旧调用：已出现过的题的抽题权重 */
 function seenWeight(S,n){
@@ -594,29 +594,20 @@ function shuffleNums(a){
   for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; }
   return a;
 }
-/* 组卷：
- * 1) 主池 = 没做过的新题 + 做错过的题（按权重随机，未降权错题权重最高且有保底 1 道）；
- * 2) 一次都没做错、第一次就答对的题先收进复习池，只有主池不够填满本轮时才会补进来。 */
+/* 组卷：全部题按权重随机抽取（未降权错题权重最高、新题次之、做对的旧题 0.1 倍）；
+ * 若存在未降权的错题，保底先抽 1 道，其余名额再按权重随机，最后打乱顺序。 */
 function buildQueue(S,nums,k){
-  var core=[], review=[], active=[];
-  for(var i=0;i<nums.length;i++){
-    var n=nums[i], r=S.q[n];
-    if(r&&!r.wrong&&(r.right>0)) review.push(n);
-    else core.push(n);
-    if(weightOf(S,n)>1) active.push(n);
-  }
+  var active=[];
+  for(var i=0;i<nums.length;i++){ if(weightOf(S,nums[i])>1) active.push(nums[i]); }
   var out=[];
   if(active.length){
     var first=sample(S,active,1,drawWeight);
     if(first.length) out.push(first[0]);
   }
-  if(out.length<k&&core.length){
-    var restCore=[];
-    for(var j=0;j<core.length;j++){ if(out.indexOf(core[j])<0) restCore.push(core[j]); }
-    out=out.concat(sample(S,restCore,Math.min(k-out.length,restCore.length),drawWeight));
-  }
-  if(out.length<k&&review.length){
-    out=out.concat(sample(S,review,Math.min(k-out.length,review.length),drawWeight));
+  if(out.length<k){
+    var rest=[];
+    for(var j=0;j<nums.length;j++){ if(out.indexOf(nums[j])<0) rest.push(nums[j]); }
+    out=out.concat(sample(S,rest,k-out.length,drawWeight));
   }
   shuffleNums(out);
   return out;
@@ -817,7 +808,7 @@ function viewHome(){
   '<section class="card hero">'+
     '<p class="eyebrow">概论 · 期末练习</p>'+
     '<h1>今天刷几道？</h1>'+
-    '<p class="sub">'+BANK.length+' 道题全在本地，断网也能刷。一次就答对的题先收起，优先刷新题和错题。</p>'+
+    '<p class="sub">'+BANK.length+' 道题全在本地，断网也能刷。未降权的错题权重最高且每轮保底 1 道，没做过的新题优先，答对过的题权重降到 0.1 倍。</p>'+
     '<div class="seg" role="radiogroup" aria-label="每轮题数">'+lens+'</div>'+
     '<div class="seg" role="radiogroup" aria-label="题型">'+types+'</div>'+
     '<button class="btn primary" data-act="start-all">开始练习</button>'+
@@ -840,7 +831,7 @@ function viewHome(){
         '<dt>判题</dt><dd>单选、判断点选项立即判定；多选先选、再确认，全部选对才算对。</dd>'+
         '<dt>选项</dt><dd>设置里可开关「打乱选择题选项」：每轮随机重排单选、多选的 ABCD 顺序，答案字母同步换算，避免靠位置记答案。</dd>'+
         '<dt>权重</dt><dd>每题初始 ×1。答错翻倍（最高 ×8）并进错题本；答对减半，连续答对 3 次回到 ×1，退出加权池。</dd>'+
-        '<dt>抽题</dt><dd>从没做过的新题和做错过的题里按权重随机抽：未降权的错题权重最高（×2 时为新题的 8 倍，直到连续答对降回 ×1 退出），没做过的新题次之。一次都没做错、第一次就答对的题先收起来不抽，等新题和错题都刷完、不够凑满一轮时才作为复习题补进来。只要还有未降权的错题，每轮保底至少会抽到 1 道；同一轮内不重复。</dd>'+
+        '<dt>抽题</dt><dd>全部题按权重随机抽取：未降权的错题权重最高（×2 时为新题的 8 倍，直到连续答对降回 ×1 退出），没做过的新题权重为 1，做过的题里答对的权重降到 0.1 倍（再答对还会继续减半）。只要还有未降权的错题，每轮保底至少会抽到 1 道；同一轮内不重复。</dd>'+
         '<dt>记录</dt><dd>全部存在本机浏览器，刷新不丢；可在设置里导出备份。</dd>'+
       '</dl>'+
     '</details>'+
