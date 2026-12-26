@@ -523,8 +523,8 @@ function applyAnswer(S,n,ok){
   }
   return {exited:exited, firstWrong:(!wasWrong&&!ok), w:r.w, wasW:wasW};
 }
-function sample(S,nums,k){
-  var items=nums.map(function(n){ return {n:n,w:Math.max(0.05,weightOf(S,n))}; });
+function sample(S,nums,k,wf){
+  var items=nums.map(function(n){ return {n:n,w:Math.max(0.05,(wf||weightOf)(S,n))}; });
   var out=[];
   var total=items.reduce(function(a,b){ return a+b.w; },0);
   while(out.length<k&&items.length){
@@ -534,6 +534,36 @@ function sample(S,nums,k){
     out.push(items[i].n);
     items.splice(i,1);
   }
+  return out;
+}
+/* 是否从未出现过的新题 */
+function isFresh(S,n){
+  var r=S.q[n];
+  if(!r) return true;
+  return !(r.seen>0) && !r.wrong && !(r.right>0);
+}
+/* 已出现过的题的抽题权重：错题优先，答对过的题按答对次数降权 */
+function seenWeight(S,n){
+  var r=S.q[n];
+  if(!r) return 1;
+  var w=weightOf(S,n);
+  if(r.wrong&&!r.m&&w>1) return Math.max(3,w*2); /* 还在加权池的错题：最高优先 */
+  if(r.wrong&&r.m) return 0.5;
+  var right=Math.max(1,r.right||0);
+  var base=r.wrong?0.9:1.2; /* 已连续答对回到×1但仍留在错题本的，略低于普通已答对题 */
+  return Math.max(0.12,base/Math.pow(2.2,right-1));
+}
+function shuffleNums(a){
+  for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; }
+  return a;
+}
+/* 组卷：优先抽从未出现的新题；新题不够时再按权重补已出现过的题 */
+function buildQueue(S,nums,k){
+  var fresh=[], rest=[];
+  for(var i=0;i<nums.length;i++){ (isFresh(S,nums[i])?fresh:rest).push(nums[i]); }
+  shuffleNums(fresh);
+  var out=fresh.slice(0,k);
+  if(out.length<k&&rest.length) out=out.concat(sample(S,rest,k-out.length,seenWeight));
   return out;
 }
 function poolCount(S){
@@ -681,6 +711,7 @@ function go(v){
 /* ---------- 首页 ---------- */
 function viewHome(){
   var wrong=wrongNums(S,false).length, pool=poolCount(S);
+  var freshCount=BANK.filter(function(q){ return isFresh(S,q.n); }).length;
   var rate=pct(S.log.correct,S.log.answered);
   var len=S.settings.len;
   var lens=LENS.map(function(l){
@@ -706,7 +737,7 @@ function viewHome(){
   '<section class="card hero">'+
     '<p class="eyebrow">概论 · 期末练习</p>'+
     '<h1>今天刷几道？</h1>'+
-    '<p class="sub">'+BANK.length+' 道题全在本地，断网也能刷。答错自动进错题本，越生疏的题出现得越频繁。</p>'+
+    '<p class="sub">'+BANK.length+' 道题全在本地，断网也能刷。优先抽没做过的新题，做过并答对的题会少出现。</p>'+
     '<div class="seg" role="radiogroup" aria-label="每轮题数">'+lens+'</div>'+
     '<button class="btn primary" data-act="start-all">开始练习</button>'+
     (wrong
@@ -717,7 +748,7 @@ function viewHome(){
   '<div class="stats">'+
     '<div><b>'+BANK.length+'</b><span>题库</span></div>'+
     '<div><b>'+wrong+'</b><span>未掌握</span></div>'+
-    '<div><b>'+pool+'</b><span>加权池</span></div>'+
+    '<div><b>'+freshCount+'</b><span>未刷过</span></div>'+
     '<div><b>'+(S.log.answered?rate+'%':'—')+'</b><span>正确率</span></div>'+
   '</div>'+
 
@@ -728,7 +759,7 @@ function viewHome(){
         '<dt>判题</dt><dd>单选、判断点选项立即判定；多选先选、再确认，全部选对才算对。</dd>'+
         '<dt>选项</dt><dd>设置里可开关「打乱选择题选项」：每轮随机重排单选、多选的 ABCD 顺序，答案字母同步换算，避免靠位置记答案。</dd>'+
         '<dt>权重</dt><dd>每题初始 ×1。答错翻倍（最高 ×8）并进错题本；答对减半，连续答对 3 次回到 ×1，退出加权池。</dd>'+
-        '<dt>抽题</dt><dd>按权重加权随机，权重越高越容易被抽到，同一轮内不重复。</dd>'+
+        '<dt>抽题</dt><dd>优先抽从未做过的新题；新题不够时再补做过的题（同一轮内不重复）。做过的题里错题优先，已答对的题会降权——答对次数越多越少出现。</dd>'+
         '<dt>记录</dt><dd>全部存在本机浏览器，刷新不丢；可在设置里导出备份。</dd>'+
       '</dl>'+
     '</details>'+
@@ -742,7 +773,7 @@ function startRound(mode,forceLen){
   var pool=mode==='wrong'?wrongNums(S,false):BANK.map(function(q){ return q.n; });
   if(!pool.length){ toast('错题本是空的，先刷几轮吧'); return; }
   var k=Math.min(forceLen||S.settings.len,pool.length);
-  var queue=sample(S,pool,k);
+  var queue=mode==='all'?buildQueue(S,pool,k):sample(S,pool,k);
   S.session={mode:mode,queue:queue,idx:0,orders:makeOrders(queue),results:new Array(k).fill(null),cur:null,
     newWrong:0,exited:0,startedAt:Date.now()};
   save(); go('quiz');
