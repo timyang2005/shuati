@@ -327,6 +327,7 @@
     flex:none;font-size:14px;color:var(--ink-3);padding:0 12px;min-height:44px;border-radius:11px;
   }
   .dock .end:hover{background:var(--surface-2);color:var(--ink)}
+  .dock .end.ask{background:var(--brand-soft);color:var(--brand);border:1px solid var(--brand-line);font-weight:650;padding:0 12px}
   .dock .hint{flex:1;font-size:13px;color:var(--ink-3);padding-left:4px}
 
   /* ---------- 小结 ---------- */
@@ -907,17 +908,15 @@ function viewQuiz(){
   }
 
   var prevBtn=s.idx>0?'<button class="end" type="button" data-act="prev">上一题</button>':'';
+  var askBtn='<button class="end ask" type="button" data-act="ask">问豆包</button>';
   var dock;
   if(judged){
-    dock=prevBtn+'<button class="btn primary" data-act="next">'+(s.idx+1>=total?'查看小结':'下一题')+'</button>'+
-      '<button class="end" type="button" data-act="end">结束</button>';
+    dock=prevBtn+'<button class="btn primary" data-act="next">'+(s.idx+1>=total?'查看小结':'下一题')+'</button>'+askBtn;
   }else if(q.t==='multi'){
     dock=prevBtn+'<button class="btn primary" data-act="confirm"'+(picked.length?'':' disabled')+'>'+
-      (picked.length?'确认答案 · 已选 '+picked.length+' 项':'选择后确认')+'</button>'+
-      '<button class="end" type="button" data-act="end">结束</button>';
+      (picked.length?'确认答案 · 已选 '+picked.length+' 项':'选择后确认')+'</button>'+askBtn;
   }else{
-    dock=prevBtn+'<div class="hint">'+(s.idx>0?'点选项即判定':'点选项即判定 · 键 1–4')+'</div>'+
-      '<button class="end" type="button" data-act="end">结束</button>';
+    dock=prevBtn+'<div class="hint">'+(s.idx>0?'点选项即判定':'点选项即判定 · 键 1–4')+'</div>'+askBtn;
   }
 
   return ''+
@@ -938,6 +937,58 @@ function viewQuiz(){
 }
 
 /* ---------- 交互 ---------- */
+function copyTextFallback(text){
+  try{
+    var ta=document.createElement('textarea');
+    ta.value=text; ta.style.position='fixed'; ta.style.top='0'; ta.style.left='0'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    var ok=document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  }catch(e){ return false; }
+}
+function copyText(text){
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ toast('已复制到剪贴板，可粘贴给豆包'); },function(){
+        toast(copyTextFallback(text)?'已复制到剪贴板，可粘贴给豆包':'复制失败，请手动长按复制');
+      });
+      return;
+    }
+  }catch(e){}
+  toast(copyTextFallback(text)?'已复制到剪贴板，可粘贴给豆包':'复制失败，请手动长按复制');
+}
+function askDoubao(){
+  var s=S.session; if(!s||s.idx>=s.queue.length) return;
+  var res=s.results[s.idx];
+  if(!res){ toast('先作答，再问豆包'); return; }
+  var n=s.queue[s.idx], q=byNum.get(n);
+  var ord=displayOrder(s,s.idx);
+  var opts=ord.map(function(oi,i){ return LETTERS[i]+'. '+q.o[oi]; }).join('\n');
+  function fmt(letters){
+    return letters.slice().sort().map(function(l){
+      var oi=ord[LETTERS.indexOf(l)];
+      if(oi==null||oi<0) return l;
+      return q.t==='judge'?q.o[oi]:(l+'. '+q.o[oi]);
+    }).join('；');
+  }
+  var want=remapLetters((q.a||'').split(''),ord);
+  var mine=(res.picked||[]);
+  var text='帮我解析这道题\n题目：'+q.s+'\n选项：\n'+opts+'\n正确答案：'+fmt(want)+'\n我的答案：'+(mine.length?fmt(mine):'未作答');
+  if(window.ShuatiNative&&typeof window.ShuatiNative.share==='function'){
+    try{ window.ShuatiNative.share(text); return; }catch(e){}
+  }
+  if(navigator.share){
+    try{
+      navigator.share({title:'问豆包',text:text}).catch(function(err){
+        if(err&&err.name==='AbortError') return;
+        copyText(text);
+      });
+      return;
+    }catch(e){}
+  }
+  copyText(text);
+}
 function pickOption(i){
   var s=S.session; if(!s) return;
   if(s.results[s.idx]) return;
@@ -1151,6 +1202,7 @@ document.addEventListener('click',function(e){
   if(act==='confirm'){ submit(); return; }
   if(act==='next'){ nextQ(); return; }
   if(act==='prev'){ prevQ(); return; }
+  if(act==='ask'){ askDoubao(); return; }
   if(act==='end'){ finishRound(); return; }
   if(act==='again'){
     var m=S.session?S.session.mode:'all';
