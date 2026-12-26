@@ -439,6 +439,7 @@ var view = 'home';
 var wrongFilter = 'todo';
 var storageOk = true;
 var swReg = null;
+var swError = '';
 var toastTimer = null;
 
 var $view = document.getElementById('view');
@@ -976,7 +977,9 @@ function viewSettings(){
   '<section class="card">'+
     '<div class="set-h">关于</div>'+
     '<div class="set-row"><div class="s-t"><b>题库</b><span>'+BANK.length+' 题 · 单选 '+countType('single')+' / 多选 '+countType('multi')+' / 判断 '+countType('judge')+'</span></div></div>'+
-    '<div class="set-row"><div class="s-t"><b>离线使用</b><span>首次打开后缓存到本机，断网也能刷</span></div></div>'+
+    '<div class="set-row"><div class="s-t"><b>离线使用</b><span>'+(('serviceWorker' in navigator)
+      ?(swError?('离线缓存注册失败：'+esc(swError)):(swReg?'离线缓存已就绪，断网也能刷':'离线缓存准备中，首次打开后稍等片刻'))
+      :'当前浏览器不支持离线缓存，仅可在线使用')+'</span></div></div>'+
     '<div class="set-row"><div class="s-t"><b>版本</b><span id="ver">—</span></div><button class="muted" data-act="check-update">检查更新</button></div>'+
   '</section>'+
   '<p class="foot">数据只存在这台设备的浏览器里，不上传任何服务器。</p>';
@@ -1099,18 +1102,36 @@ document.getElementById('import-file').addEventListener('change',function(e){
 /* ================= Service Worker ================= */
 function checkUpdate(){
   if(!('serviceWorker' in navigator)){ toast('当前浏览器不支持离线缓存'); return; }
-  if(!swReg){ toast('离线缓存尚未就绪，请稍后'); return; }
-  swReg.update().then(function(){ toast('已检查更新'); }).catch(function(){ toast('检查更新失败'); });
+  toast('正在检查更新…');
+  var regP=swReg?Promise.resolve(swReg):navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(r){ swReg=r; swError=''; return r; });
+  regP.then(function(reg){
+    return reg.update().then(function(){
+      return new Promise(function(res){ setTimeout(res,700); });
+    }).then(function(){
+      if(reg.installing||reg.waiting){ toast('发现新版本','立即刷新',applyUpdate); }
+      else toast('已是最新版本');
+    });
+  }).catch(function(err){
+    swError=(err&&err.message)||String(err);
+    toast('无法检查更新：'+swError);
+  });
 }
 function applyUpdate(){
-  if(!swReg||!swReg.waiting){ location.reload(); return; }
-  swReg.waiting.postMessage({type:'SKIP_WAITING'});
-  setTimeout(function(){ location.reload(); },400);
+  var reg=swReg;
+  if(!reg){ location.reload(); return; }
+  if(reg.waiting){ reg.waiting.postMessage({type:'SKIP_WAITING'}); setTimeout(function(){ location.reload(); },400); return; }
+  if(reg.installing){
+    var nw=reg.installing;
+    nw.addEventListener('statechange',function(){ if(nw.state==='installed') applyUpdate(); });
+    return;
+  }
+  location.reload();
 }
 function registerSW(){
   if(!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js').then(function(reg){
-    swReg=reg;
+  var handleReg=function(reg){
+    if(!reg||swReg===reg) return;
+    swReg=reg; swError='';
     reg.addEventListener('updatefound',function(){
       var nw=reg.installing;
       if(!nw) return;
@@ -1123,7 +1144,14 @@ function registerSW(){
     if(reg.waiting&&navigator.serviceWorker.controller){
       toast('有新版本', '立即刷新', applyUpdate);
     }
-  }).catch(function(){});
+  };
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(reg){
+    handleReg(reg);
+    return navigator.serviceWorker.ready;
+  }).then(handleReg).catch(function(err){
+    swError=(err&&err.message)||String(err);
+  });
+  navigator.serviceWorker.ready.then(handleReg,function(){});
 }
 
 /* ================= 启动 ================= */
