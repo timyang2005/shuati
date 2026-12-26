@@ -780,7 +780,7 @@ function viewHome(){
     '<div class="seg" role="radiogroup" aria-label="题型">'+types+'</div>'+
     '<button class="btn primary" data-act="start-all">开始练习</button>'+
     (wrongTyped.length
-      ?'<button class="btn ghost" data-act="start-wrong">错题重练 · '+wrongTyped.length+' 题未掌握'+(wtm==='mix'?'':' · '+typeName(wtm))+'</button>'
+      ?'<button class="btn ghost" data-act="open-wrong">错题重练 · '+wrongTyped.length+' 题未掌握'+(wtm==='mix'?'':' · '+typeName(wtm))+'</button>'
       :'<p class="hero-note">答错的题会自动进错题本，练熟了自动退出。</p>')+
   '</section>'+
 
@@ -1091,6 +1091,7 @@ document.addEventListener('click',function(e){
   if(act==='theme'){ S.settings.theme=el.getAttribute('data-t'); save(); applyTheme(); render(); return; }
   if(act==='shuffle'){ S.settings.shuffle=!S.settings.shuffle; save(); render(); return; }
   if(act==='start-all'){ startRound('all'); return; }
+  if(act==='open-wrong'){ wrongFilter='todo'; go('wrong'); return; }
   if(act==='start-wrong'){ startRound('wrong'); return; }
   if(act==='start-wrong-all'){ startRound('wrong',1e4); return; }
   if(act==='resume'){ go('quiz'); return; }
