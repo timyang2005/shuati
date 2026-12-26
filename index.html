@@ -192,6 +192,7 @@
   .hero h1{font-size:25px;line-height:1.25;letter-spacing:-.01em;font-weight:650;margin:6px 0 8px}
   .hero .sub{font-size:13.5px;color:var(--ink-2);line-height:1.6}
   .hero .seg{margin:18px 0 12px}
+  .hero .seg+.seg{margin-top:-4px}
   .hero .btn+.btn{margin-top:8px}
   .hero-note{font-size:12.5px;color:var(--ink-3);text-align:center;margin-top:12px}
 
@@ -428,6 +429,7 @@
 /* ================= 常量 ================= */
 var KEY = 'gailun.quiz.v1';
 var LENS = [10,20,30,50];
+var TYPES = [['mix','混合'],['single','单选'],['multi','多选'],['judge','判断']];
 var MAXW = 8;
 var LETTERS = 'ABCD';
 
@@ -611,12 +613,13 @@ function clampNum(v,lo,hi,def){
   return Math.min(hi,Math.max(lo,v));
 }
 function normalizeState(raw){
-  var st={v:1,q:{},settings:{len:20,theme:'auto',shuffle:true},session:null,log:{rounds:0,answered:0,correct:0}};
+  var st={v:1,q:{},settings:{len:20,theme:'auto',shuffle:true,type:'mix'},session:null,log:{rounds:0,answered:0,correct:0}};
   if(!raw||typeof raw!=='object') return st;
   if(raw.settings){
     if(LENS.indexOf(Number(raw.settings.len))>=0) st.settings.len=Number(raw.settings.len);
     if(['auto','light','dark'].indexOf(raw.settings.theme)>=0) st.settings.theme=raw.settings.theme;
     if(typeof raw.settings.shuffle==='boolean') st.settings.shuffle=raw.settings.shuffle;
+    if(TYPES.some(function(t){ return t[0]===raw.settings.type; })) st.settings.type=raw.settings.type;
   }
   if(raw.log){
     st.log.rounds=clampNum(raw.log.rounds,0,1e9,0);
@@ -737,6 +740,10 @@ function viewHome(){
   var lens=LENS.map(function(l){
     return '<button type="button" role="radio" aria-checked="'+(l===len)+'" data-act="len" data-len="'+l+'" class="'+(l===len?'on':'')+'">'+l+'</button>';
   }).join('');
+  var tmode=S.settings.type||'mix';
+  var types=TYPES.map(function(t){
+    return '<button type="button" role="radio" aria-checked="'+(t[0]===tmode)+'" data-act="type" data-type="'+t[0]+'" class="'+(t[0]===tmode?'on':'')+'">'+t[1]+'</button>';
+  }).join('');
   var resume='';
   if(S.session){
     var s=S.session, a=accuracyOf(s.results);
@@ -759,6 +766,7 @@ function viewHome(){
     '<h1>今天刷几道？</h1>'+
     '<p class="sub">'+BANK.length+' 道题全在本地，断网也能刷。未降权的错题权重最高且每轮保底 1 道，没做过的新题优先出现。</p>'+
     '<div class="seg" role="radiogroup" aria-label="每轮题数">'+lens+'</div>'+
+    '<div class="seg" role="radiogroup" aria-label="题型">'+types+'</div>'+
     '<button class="btn primary" data-act="start-all">开始练习</button>'+
     (wrong
       ?'<button class="btn ghost" data-act="start-wrong">错题重练 · '+wrong+' 题未掌握</button>'
@@ -790,8 +798,15 @@ function viewHome(){
 
 /* ---------- 答题 ---------- */
 function startRound(mode,forceLen){
-  var pool=mode==='wrong'?wrongNums(S,false):BANK.map(function(q){ return q.n; });
-  if(!pool.length){ toast('错题本是空的，先刷几轮吧'); return; }
+  var pool;
+  if(mode==='wrong'){
+    pool=wrongNums(S,false);
+    if(!pool.length){ toast('错题本是空的，先刷几轮吧'); return; }
+  }else{
+    var tm=S.settings.type||'mix';
+    pool=BANK.filter(function(q){ return tm==='mix'||q.t===tm; }).map(function(q){ return q.n; });
+    if(!pool.length){ toast('当前题型没有题目'); return; }
+  }
   var k=Math.min(forceLen||S.settings.len,pool.length);
   var queue=mode==='all'?buildQueue(S,pool,k):sample(S,pool,k);
   S.session={mode:mode,queue:queue,idx:0,orders:makeOrders(queue),results:new Array(k).fill(null),cur:null,
@@ -1055,6 +1070,7 @@ document.addEventListener('click',function(e){
   if(act==='settings'){ go('settings'); return; }
   if(act==='wrongbook'){ wrongFilter='todo'; go('wrong'); return; }
   if(act==='len'){ S.settings.len=Number(el.getAttribute('data-len')); save(); render(); return; }
+  if(act==='type'){ S.settings.type=el.getAttribute('data-type'); save(); render(); return; }
   if(act==='theme'){ S.settings.theme=el.getAttribute('data-t'); save(); applyTheme(); render(); return; }
   if(act==='shuffle'){ S.settings.shuffle=!S.settings.shuffle; save(); render(); return; }
   if(act==='start-all'){ startRound('all'); return; }
@@ -1091,7 +1107,7 @@ document.addEventListener('click',function(e){
   if(act==='check-update'){ checkUpdate(); return; }
   if(act==='reset'){
     if(window.confirm('清空全部刷题记录？错题本、权重和本轮进度都会重置，此操作不可撤销。')){
-      S={v:1,q:{},settings:{len:S.settings.len,theme:S.settings.theme,shuffle:S.settings.shuffle},session:null,log:{rounds:0,answered:0,correct:0}};
+      S={v:1,q:{},settings:{len:S.settings.len,theme:S.settings.theme,shuffle:S.settings.shuffle,type:S.settings.type},session:null,log:{rounds:0,answered:0,correct:0}};
       save(); go('home'); toast('记录已清空');
     }
     return;
