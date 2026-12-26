@@ -441,6 +441,7 @@ var storageOk = true;
 var swReg = null;
 var swError = '';
 var APK_VER=(function(){ var m=/ShuatiApp\/([\d.]+)/.exec(navigator.userAgent||''); return m?m[1]:''; })();
+var SWEB_VER=(function(){ var m=/ShuatiWeb\/([\d.]+)/.exec(navigator.userAgent||''); return m?m[1]:''; })();
 var UPDATE_API='https://api.github.com/repos/timyang2005/shuati/releases/latest';
 var RELEASE_PAGE='https://github.com/timyang2005/shuati/releases/latest';
 var toastTimer = null;
@@ -667,7 +668,7 @@ function render(){
   if(v){
     var m=document.querySelector('meta[name="app-version"]');
     var ver=m?String(m.content):'';
-    v.textContent=(!ver||ver.indexOf('__')===0)?(APK_VER?('v'+APK_VER):'开发版'):ver;
+    v.textContent=(!ver||ver.indexOf('__')===0)?(APK_VER?('v'+APK_VER):(SWEB_VER?'在线版':'开发版')):ver;
   }
   $hdr.classList.toggle('scrolled', window.scrollY>4);
 }
@@ -982,9 +983,13 @@ function viewSettings(){
     '<div class="set-row"><div class="s-t"><b>题库</b><span>'+BANK.length+' 题 · 单选 '+countType('single')+' / 多选 '+countType('multi')+' / 判断 '+countType('judge')+'</span></div></div>'+
     '<div class="set-row"><div class="s-t"><b>离线使用</b><span>'+(APK_VER
       ?'内置离线题库已就绪，断网也能刷'
-      :(('serviceWorker' in navigator)
-        ?(swError?('离线缓存注册失败：'+esc(swError)):(swReg?'离线缓存已就绪，断网也能刷':'离线缓存准备中，首次打开后稍等片刻'))
-        :'当前浏览器不支持离线缓存，仅可在线使用'))+'</span></div></div>'+
+      :(SWEB_VER
+        ?(('serviceWorker' in navigator)
+          ?(swReg?'离线缓存已就绪，断网也能刷':'在线模式：每次打开自动拉取最新网页')
+          :'在线模式：每次打开自动拉取最新网页')
+        :(('serviceWorker' in navigator)
+          ?(swError?('离线缓存注册失败：'+esc(swError)):(swReg?'离线缓存已就绪，断网也能刷':'离线缓存准备中，首次打开后稍等片刻'))
+          :'当前浏览器不支持离线缓存，仅可在线使用')))+'</span></div></div>'+
     '<div class="set-row"><div class="s-t"><b>版本</b><span id="ver">—</span></div><button class="muted" data-act="check-update">检查更新</button></div>'+
   '</section>'+
   '<p class="foot">数据只存在这台设备的浏览器里，不上传任何服务器。</p>';
@@ -1143,7 +1148,7 @@ function apkCheckUpdate(manual){
 }
 function checkUpdate(){
   if(APK_VER){ apkCheckUpdate(true); return; }
-  if(!('serviceWorker' in navigator)){ toast('当前浏览器不支持离线缓存'); return; }
+  if(!('serviceWorker' in navigator)){ toast(SWEB_VER?'在线模式：每次打开都会自动获取最新网页':'当前浏览器不支持离线缓存'); return; }
   toast('正在检查更新…');
   var regP=swReg?Promise.resolve(swReg):navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(r){ swReg=r; swError=''; return r; });
   regP.then(function(reg){
