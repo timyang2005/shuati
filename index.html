@@ -875,7 +875,7 @@ function viewQuiz(){
   var r=S.q[n], w=weightOf(S,n);
   var chips='<span class="chip type">'+typeLabel(q.t)+'题</span><span class="chip">第 '+n+' 题</span>'+
     (shuffled?'<span class="chip">乱序</span>':'')+
-    (w>1?'<span class="chip w">权重 ×'+fmtW(w)+'</span>':'')+
+    (judged&&w>1?'<span class="chip w">权重 ×'+fmtW(w)+'</span>':'')+
     (r&&r.m?'<span class="chip mastered">已掌握</span>':'')+
     (r&&r.wrong&&r.streak>1&&!r.m?'<span class="chip">连对 '+r.streak+'/3</span>':'');
 
