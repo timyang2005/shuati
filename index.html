@@ -1314,13 +1314,18 @@ document.addEventListener('keydown',function(e){
 function exportData(){
   try{
     var data=JSON.stringify(S,null,2);
+    var d=new Date();
+    var stamp=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+    var name='gailun-progress-'+stamp+'.json';
+    if(window.ShuatiNative&&typeof window.ShuatiNative.exportBackup==='function'){
+      window.ShuatiNative.exportBackup(data,name);
+      return;
+    }
     var blob=new Blob([data],{type:'application/json'});
     var url=URL.createObjectURL(blob);
     var a=document.createElement('a');
     a.href=url;
-    var d=new Date();
-    var stamp=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
-    a.download='gailun-progress-'+stamp+'.json';
+    a.download=name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(url); },1500);
     toast('已导出备份文件');
