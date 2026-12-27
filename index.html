@@ -330,6 +330,18 @@
   .dock .end.ask{background:var(--brand-soft);color:var(--brand);border:1px solid var(--brand-line);font-weight:650;padding:0 12px}
   .dock .hint{flex:1;font-size:13px;color:var(--ink-3);padding-left:4px}
 
+  /* ---------- 题库浏览 ---------- */
+  .bq-item{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:16px 16px 14px;margin-bottom:10px}
+  .bq-item .q-s{font-size:15px;line-height:1.65;font-weight:550;margin:8px 0 10px}
+  .bopt{display:flex;align-items:flex-start;gap:9px;padding:9px 12px;border-radius:11px;border:1px solid var(--line);background:var(--surface);font-size:13.5px;line-height:1.55;margin-top:6px}
+  .bopt .k{flex:none;width:22px;height:22px;border-radius:6px;font-size:11.5px;font-weight:650;display:grid;place-items:center;background:var(--surface-2);color:var(--ink-3);border:1px solid var(--line);margin-top:1px}
+  .bopt.ok{border-color:var(--ok);background:var(--ok-soft);color:var(--ink)}
+  .bopt.ok .k{background:var(--ok);border-color:var(--ok);color:#fff}
+  .bopt .ok-tag{margin-left:auto;flex:none;font-size:11px;font-weight:650;color:var(--ok);background:var(--surface);border:1px solid var(--ok-line);border-radius:6px;padding:2px 6px;align-self:center}
+  .bq-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .browse-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .browse-bar h2{font-size:19px;font-weight:650;letter-spacing:-.01em}
+
   /* ---------- 小结 ---------- */
   .ring{position:relative;width:148px;height:148px;margin:8px auto 2px}
   .ring svg{transform:rotate(-90deg)}
@@ -456,6 +468,7 @@ var byNum = new Map();
 var S = null;
 var view = 'home';
 var wrongFilter = 'todo';
+var bankFilter = 'all';
 var storageOk = true;
 var swReg = null;
 var swError = '';
@@ -748,6 +761,7 @@ function render(){
   if(view==='home') html=viewHome();
   else if(view==='quiz') html=viewQuiz();
   else if(view==='wrong') html=viewWrong();
+  else if(view==='bank') html=viewBank();
   else if(view==='summary') html=viewSummary();
   else if(view==='settings') html=viewSettings();
   $view.innerHTML=html;
@@ -816,6 +830,7 @@ function viewHome(){
     (wrongTyped.length
       ?'<button class="btn ghost" data-act="open-wrong">错题重练 · '+wrongTyped.length+' 题未掌握'+(wtm==='mix'?'':' · '+typeName(wtm))+'</button>'
       :'<p class="hero-note">答错的题会自动进错题本，练熟了自动退出。</p>')+
+    '<button class="btn ghost" data-act="bank">浏览题库 · '+BANK.length+' 题</button>'+
   '</section>'+
 
   '<div class="stats">'+
@@ -1083,6 +1098,40 @@ function viewWrong(){
       (wrongFilter==='done'?'该题型下还没有已掌握的题。连对 3 次或手动标记后会出现在这里。':(wtm==='mix'?'还没有错题。去刷一轮，答错的会自动进来。':'该题型下还没有错题。'))+'</div>');
 }
 
+/* ---------- 题库浏览 ---------- */
+function viewBank(){
+  var tmode=bankFilter||'all';
+  var tabs=[['all','全部'],['single','单选'],['multi','多选'],['judge','判断']];
+  var seg=tabs.map(function(t){
+    return '<button type="button" role="radio" aria-checked="'+(t[0]===tmode)+'" data-act="bfilter" data-type="'+t[0]+'" class="'+(t[0]===tmode?'on':'')+'">'+t[1]+'</button>';
+  }).join('');
+  var list=BANK.filter(function(q){ return tmode==='all'||q.t===tmode; });
+  var items=list.map(function(q){
+    var answer=String(q.a||'');
+    var opts=q.o.map(function(opt,i){
+      var letter=LETTERS[i];
+      var ok=answer.indexOf(letter)>=0;
+      return '<div class="bopt'+(ok?' ok':'')+'">'+
+        '<span class="k">'+letter+'</span><span class="t">'+esc(opt)+'</span>'+
+        (ok?'<span class="ok-tag">正确答案</span>':'')+
+      '</div>';
+    }).join('');
+    return '<div class="bq-item">'+
+      '<div class="bq-meta"><span class="chip type">'+typeLabel(q.t)+'题</span><span class="chip">第 '+q.n+' 题</span></div>'+
+      '<div class="q-s">'+esc(q.s)+'</div>'+
+      opts+
+      (q.e?'<div class="exp" style="margin-top:10px"><b>解析</b>'+esc(q.e)+'</div>':'')+
+    '</div>';
+  }).join('');
+  return ''+
+  '<section class="card">'+
+    '<div class="browse-bar"><h2>题库浏览</h2><span class="muted">共 '+list.length+' 题</span></div>'+
+    '<div class="seg mini" role="radiogroup" aria-label="筛选题型">'+seg+'</div>'+
+    '<p class="tiny" style="margin-top:10px">绿色标出的是正确答案，按题库原始选项顺序展示（不受答题乱序影响）。</p>'+
+  '</section>'+
+  (items||'<div class="empty"><span class="em-i">○</span>该题型下没有题目。</div>');
+}
+
 /* ---------- 小结 ---------- */
 function viewSummary(){
   var s=S.session;
@@ -1188,6 +1237,8 @@ document.addEventListener('click',function(e){
   if(act==='shuffle'){ S.settings.shuffle=!S.settings.shuffle; save(); render(); return; }
   if(act==='start-all'){ startRound('all'); return; }
   if(act==='open-wrong'){ wrongFilter='todo'; go('wrong'); return; }
+  if(act==='bank'){ bankFilter='all'; go('bank'); return; }
+  if(act==='bfilter'){ bankFilter=el.getAttribute('data-type')||'all'; render(); window.scrollTo(0,0); return; }
   if(act==='start-wrong'){ startRound('wrong'); return; }
   if(act==='start-wrong-all'){ startRound('wrong',1e4); return; }
   if(act==='resume'){ go('quiz'); return; }
